@@ -77,7 +77,7 @@ Key decisions (pronounced, not assumed):
 | DNS & cutover | DNS stays with the existing provider (no Cloudflare, no NS change); switchover = change the **firewall routing/NAT rule** from the old web server to the new one (§3) |
 | Reverse proxy | Nginx on the **host**, `server_name www.visionvalues.com.hk visionvalues.com.hk;`, apex→www 301, proxy to `127.0.0.1:3000` |
 | Deploy model | GitHub Actions builds/pushes the image, then SSHes as `deploy` and runs `/opt/vvh/deploy.sh` (pull → optional migrate → up → healthcheck → rollback) |
-| Health | `GET /api/health` (added to this repo) → compose `HEALTHCHECK` + `deploy.sh` curl loop |
+| Health | `GET /api/health` → Compose's container-local check + `deploy.sh` probes loopback, then `10.0.2.7` |
 | Kill switch | Actions **variable** `DEPLOY_ENABLED` (`true` after Phase 5) gates the deploy job — safe pushes before then |
 
 ## 2. Pre-flight checks (Phase 0)
@@ -268,7 +268,7 @@ is retained in Actions, but failures do not block deployment. Remove
 **npm/corepack removed from the runtime image**
 
 Most image findings were never app dependencies: they came from the **npm and corepack trees bundled inside
-`node:24-alpine`** (`usr/local/lib/node_modules/npm/node_modules/…`). In `docs/SecurityReview.txt`, 18 of the 69
+`node:24-alpine`** (`usr/local/lib/node_modules/npm/node_modules/…`). 
 Trivy alerts are `usr/...` paths (`undici`, `glob`, `minimatch`, `brace-expansion`, `ip-address`,
 `postcss-selector-parser`). Upgrading npm is not a fix — npm 12 still bundles vulnerable copies — so the **runtime
 image no longer ships the package manager at all**:
@@ -368,13 +368,13 @@ and validated, the cutover is a single **firewall change**:
 
 Pre-cutover checklist:
 
-- [ ] DNS records backed up / screenshot from the current provider (A, MX, TXT) → save to `setup.log`.
-- [ ] New server fully deployed and validated on the staging address (Phases 2–6) **before** the rule change.
+- [ ] DNS records bacdeployed and validated on the staging address (Phases 2–6) **before** the rule change.
 - [ ] Old server left running so the flip is a pure routing delta, instantly reversible.
 - [ ] Confirm with the network admin which firewall rule currently targets the old web server.
 - [ ] Choose a **low-traffic window** (this is an investor-facing corporate site — weekend morning HK time).
 
-> ⚠️ **TLS ordering:** the Phase 5 certificate is issued with **HTTP-01**, which needs Let's Encrypt to reach this
+> ⚠️ **TLS ordering:ked up / screenshot from the current provider (A, MX, TXT) → save to `setup.log`.
+- [ ] New server fully ** the Phase 5 certificate is issued with **HTTP-01**, which needs Let's Encrypt to reach this
 > server on port 80 — so the firewall must already route port 80 here when Phase 5 runs (§10.1).
 
 ### 3.3 Verification
@@ -432,7 +432,7 @@ Validation (from a non-local network): `nc -zv 202.77.49.35 22` / `80` / `443` �
    `GITHUB_TOKEN`) and enable *Allow GitHub Actions to create and approve pull requests* (Dependabot). Save.
 3. **Packages (GHCR)**: enabled by default; workflow runs (Phase 6) and pushes container image to GHCR. Once it exists, open the
    package (Right-hand sidebar, below About) → **Package settings → Danger Zone → Change visibility** and keep it **private** (server pulls with a token).
-Flow : GitHub repot > Actions > workflow run > build image > logs into GHCR with GITHUB_TOKEN > pushes image to GHCR
+Flow : GitHub repo > Actions > workflow run > build image > logs into GHCR with GITHUB_TOKEN > pushes image to GHCR
 
 ### 5.2 Branch protection for `main`
 - direct pushes to main are allowed by default unless we explicitly lock down the branch
@@ -442,7 +442,7 @@ Flow : GitHub repot > Actions > workflow run > build image > logs into GHCR with
 - Branch: `main`
 - ☑ **Require a pull request before merging** · ☑ *Require approvals* = **1**
 - ☑ **Require status checks to pass before merging** 
-Action : merge button will be greyed out until this specific check passes. You can only select checks that have run on the main branch (a PR targeting it recently). It CI / ci does not appear, trigger a workflow run on main first.
+Action : merge button will be greyed out until this specific check passes. You can only select checks that have run on the main branch (a PR targeting it recently). If CI / ci does not appear, trigger a workflow run on main first.
 → add **`CI / ci`** now. After the first green security run, also
   require **`Security / npm audit (production deps)`**, **`Security / Gitleaks secret scan`**,
   **`Security / Trivy filesystem scan`** and **`Security / CodeQL`** — type each as `<workflow name> / <job name>`
@@ -540,7 +540,7 @@ separate).
 | `.github/actions/node-setup/action.yml` | Shared Node 24 + npm 11 install for CI/Security — the npm 11 pin lives in exactly one place |
 | `.github/dependabot.yml` | Weekly npm + GitHub Actions bump PRs, grouped |
 | `Dockerfile` | Multi-stage `node:24-alpine`; standalone build; seeded SQLite baked in; non-root `nextjs` user; `ARG NEXT_PUBLIC_SITE_URL` |
-| `docker-compose.prod.yml` | Server compose: `ghcr.io/simon617/vvh`, `127.0.0.1:3000:3000`, `env_file: .env`, SQLite named volume + `/opt/vvh/uploads` bind mount, healthcheck |
+| `docker-compose.prod.yml` | Server compose: `ghcr.io/simon617/vvh`, loopback and temporary `10.0.2.7:3000` host bindings, `env_file: .env`, SQLite named volume + `/opt/vvh/uploads` bind mount, healthcheck |
 | `nginx.conf` | Host Nginx: 80→https, apex→www 301, TLS, security headers/CSP/gzip/WebSockets, `proxy_pass http://127.0.0.1:3000` |
 | `deploy.sh` | Server-side deploy: pull → optional migrate → up → healthcheck with retries → rollback to previous tag |
 | `.env.example` | Complete env template (`.env` gitignored; server copy `/opt/vvh/.env`) |
@@ -779,16 +779,22 @@ From **Local Windows** (repo root):
 # scp -i c:\Users\simonleung\.ssh\vvh_deploy docker-compose.prod.yml deploy.sh - deploy@202.77.49.35:/opt/vvh/
 scp docker-compose.prod.yml deploy.sh deploy@202.77.49.35:/opt/vvh/
 scp nginx.conf deploy@202.77.49.35:/opt/vvh/nginx.conf
-scp scripts/backup-prod.sh deploy@202.77.49.35:/opt/vvh/bin/
+
 ```
 
 Then on the server (as `deploy`):
 
 ```bash
+mkdir -p /opt/vvh/scripts
+
+# symlink bin -> scripts : whenever looks for any file in bin, go to scripts folder
+sudo ln -s /opt/vvh/scripts /opt/vvh/bin  
+scp scripts/backup-prod.sh deploy@202.77.49.35:/opt/vvh/bin/
+
 chmod +x /opt/vvh/deploy.sh /opt/vvh/bin/*.sh
 # make scripts executable for systemd/cron (they run as deploy)
-# create a symbolic link : source  shortcut destination
-sudo ln -s /opt/vvh/scripts /opt/vvh/bin   # optional convenience
+
+  
 ```
 
 The production Compose file bind-mounts `/opt/vvh/uploads` into the app. If migrating
@@ -797,8 +803,18 @@ into the host directory before deploying the Compose change:
 
 ```bash
 mkdir -p /opt/vvh/uploads /opt/vvh/backups
+
+# spin a temp apline container, delete it as it finishes
+# mount docker volume vvh_uploads as read-only and mounts /opt/vvh/backups at /backup
+# compress everything inside vvh_uploads and save it under /opt/vvh/backups/
+# sh -c : shell inside Alphine container, read and execute the command string
 docker run --rm -v vvh_uploads:/src:ro -v /opt/vvh/backups:/backup alpine \
   sh -c "tar czf /backup/uploads-named-volume-before-bind-$(date +%Y%m%d-%H%M%S).tar.gz -C /src ."
+
+
+# vvh_uploads (Docker named volume holding exsint files) is plugged into temp alpine container as /src
+# /opt/vvh/uploads (new folder on Ubuntu server) is plugged into same container at /dst
+# copy everything out of /src and drop inot /dst
 docker run --rm -v vvh_uploads:/src:ro -v /opt/vvh/uploads:/dst alpine \
   sh -c "cp -a /src/. /dst/"
 sudo chown -R 1001:1001 /opt/vvh/uploads
@@ -1123,6 +1139,10 @@ systemctl --user list-timers | grep vvh-backup
 **Off-box copy is mandatory** — a single-disk server is not a backup. Weekly `rsync -av /opt/vvh/backups/ backup-host:/vvh-backups/` (or rclone to any object store). Test a restore at least monthly:
 
 ```bash
+# docker run --rm : start a temp container and automatically delete it
+# -v vvh_sqlite-data:/data : mount persistent Docker named volume (vvh_sqlite-data) into /data folder in side container
+# -v /opt/vvh/backups:/backup: mount host servers' backup directory (/opt/vvh/backups) into /backup folder inside container
+# tar xzf : extract (x), gunzip (z), read archive (f) 
 docker run --rm -v vvh_sqlite-data:/data -v /opt/vvh/backups:/backup alpine sh -c "tar xzf /backup/sqlite-<stamp>.tar.gz -C /data"
 # Restore uploads into the host directory (create it first if needed):
 sudo tar xzf /opt/vvh/backups/uploads-<stamp>.tar.gz -C /opt/vvh/uploads
@@ -1169,20 +1189,27 @@ dig +short www.visionvalues.com.hk A       # what the world resolves
 
 **Recommended upgrade procedure for a schema change:**
 
+# dev : development mode - generate new migration file and reset the database if schema conflicts occur
+# In production you use 'npx prisma migrate deploy', which applies existing migrations without generating 
+# new or resetting data
 1. Author migration `npx prisma migrate dev --name <change>` locally → commit new migration files.
 2. Push to `main` → new image builds.
 3. **Apply to the live DB** before (or as part of) the deploy, using a scratch container that has the Prisma CLI:
 
 ```bash
 # One-time helper — build a migration image from the repo (as deploy):
+# download recent commit into a temp. directory (/tmp/vvh-migrate)
 git clone --depth 1 https://github.com/simon617/vvh.git /tmp/vvh-migrate
-cd /tmp/vvh-migrate
-docker run --rm \
-  -v "$PWD":/src -w /src \
-  -v vvh_sqlite-data:/data \
-  -e DATABASE_URL=file:/data/vvh.db \
-  -e CI=true \
-  node:24-alpine sh -c "apk add --no-cache openssl && npm ci --ignore-scripts && npx prisma generate && npx prisma migrate deploy"
+cd /tmp/vvh-migrate   
+docker run --rm \   
+  -v "$PWD":/src -w /src \    # mount current folder (/tmp/vvh-migrate) into /src inside container
+  -v vvh_sqlite-data:/data \  # attaches persistent Docker volume (vvh_sqlite-data) to /data inside container
+  -e DATABASE_URL=file:/data/vvh.db \  #Tell Prsmia the lcoation of SQLite database inside mounted volume
+  -e CI=true \  #set non-interactive CI mode and it will not wait for user prompts
+  node:24-alpine sh -c "apk add --no-cache openssl && npm ci --ignore-scripts && npx prisma generate && npx prisma migrate deploy" 
+
+  # npx prisma generate : generate Prisma Client based on shcema prisma file
+  # npx prisma migrate deploy : apply all pending migrations from prisma/migrations directly to /data/vvh.db without reseting data or creating new migration files.
 # Back up first: /opt/vvh/bin/backup-prod.sh
 ```
 
@@ -1204,7 +1231,7 @@ docker run --rm \
 | HTTP-01 challenge failed / port 80 blocked by ISP | No firewall forward on 80; old server still answering; ISP blocks inbound 80/443 | Confirm the firewall routes port 80 to this server (§3.2, §4). If the ISP truly blocks inbound 80/443, contact the ISP — the site cannot be served publicly without them. |
 | Old site still served after switchover | Firewall routing rule not changed / still targets the old server | Re-check the firewall rule (§3.2) — DNS was never changed, so it always shows the recorded address; only the web server behind it changes. |
 | Apex→www redirect loop | Redirect in two places (Next + nginx) | Only `nginx.conf` redirects the apex; no DNS proxy sits in front, so requests hit Nginx directly. |
-| Health check failing in deploy.sh | App crash on boot (env/DB/chmod) | `docker logs vvh-app --tail 100`; check server `.env`; confirm volume `vvh_sqlite-data`; verify `DATABASE_URL=file:./data/vvh.db` resolves from `/app` inside the container. |
+| Health check failing in deploy.sh | App crash on boot (env/DB/chmod) or server Compose/deploy files not updated | Confirm `/opt/vvh/deploy.sh` and `/opt/vvh/docker-compose.prod.yml` match this repo; check `docker ps`, `docker inspect vvh-app --format '{{json .State.Health}}'`, `docker logs vvh-app --tail 100`, and test `curl http://127.0.0.1:3000/api/health` plus `curl http://10.0.2.7:3000/api/health`; check server `.env`, volume `vvh_sqlite-data`, and `DATABASE_URL=file:./data/vvh.db`. |
 | Next env vars missing at runtime | NEXT_PUBLIC_* are inlined at BUILD time; runtime `env_file` can't fix them | Keep `NEXT_PUBLIC_SITE_URL` in sync as the `deploy.yml` build arg + GitHub variable (§5.4). |
 | GitHub Actions cannot reach server | NAT broken; ISP filters GitHub egress; UFW | `nc -zv 202.77.49.35 22` from a phone hotspot; re-check forwards; `ufw status`; run `ssh -v` in CI to see the runner's egress IP. |
 | Public IP changed → deploy broken | Router re-dial; stale A record / `SSH_HOST` secret | Update the A record at the existing DNS provider and the `SSH_HOST` secret (§15.3). |
