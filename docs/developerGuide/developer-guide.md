@@ -170,7 +170,7 @@ into a client component; call `/api` instead. Pure modules (no server imports) a
 | `package.json` | Scripts + Prisma seed config. See §6. |
 | `tsconfig.json` | `@/*` → `src/*` path alias. Always import via `@/...`, never relative for cross-folder. |
 | `tailwind.config.ts` | Tailwind theme + `@tailwindcss/typography` plugin (used by `.prose`). |
-| `vitest.config.ts` | Vitest config (jsdom, react plugin, alias, include `src/**/*.test.{ts,tsx}`). |
+| `vitest.config.mts` | Vitest 5 config (jsdom, React plugin, alias, include `src/**/*.test.{ts,tsx}`). |
 | `eslint.config.mjs` | **ESLint flat config** (Next.js 16). Spreads `eslint-config-next/core-web-vitals` (which already wires `@typescript-eslint/parser` for `**/*.ts(x)`) + ignores for generated folders; pins `react-hooks/set-state-in-effect` to `warn`. |
 | `.env` / `.env.example` | Environment variables (see §7). |
 | `docker-compose.yml` / `Dockerfile` | Containerized production-like setup with SQLite + uploads volumes. |
