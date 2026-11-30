@@ -18,6 +18,8 @@ runs:
       # Keep in sync with the Dockerfile builder stage (the image build installs its
       # own node_modules inside the container and cannot reuse this action).
       shell: bash
+      env:
+        DATABASE_URL: file:./data/vvh.db
       run: |
         npm install -g --no-audit --no-fund npm@11
         npm ci

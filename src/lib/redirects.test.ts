@@ -1,20 +1,26 @@
 // @vitest-environment node
 //
-// The very first line is a directive that tells Vitest framework : 
-// "Swith the environment from jsdom to node for this file" 
-// This suite asserts on the redirect table exported by `next.config.js`. Importing
+// The very first line is a directive that tells Vitest framework:
+// "Switch the environment from jsdom to node for this file."
+// This suite asserts on the redirect table exported by `next.config.mjs`. Importing
 // that config pulls in `next-intl/plugin`, which resolves its own module filename
 // from `import.meta.url`. Under the default jsdom environment that URL is
 // `http://localhost:3000/`, which makes the plugin throw:
 //   "The argument 'filename' must be a file URL object, file URL string, or
 //    absolute path string."
-// `next.config.js` is plain config and needs no DOM, so run this file under the
+// `next.config.mjs` is plain config and needs no DOM, so run this file under the
 // node environment where the module URL is a real `file://` path.
 import { describe, expect, it } from "vitest";
-import nextConfig from "../../next.config.js";
+import nextConfig from "../../next.config.mjs";
 
-/** Redirect config entry as produced by `next.config.js redirects()`. */
-type Redirect = { source: string; destination: string; statusCode: number };
+/** Redirect config entry as produced by `next.config.mjs redirects()`. */
+type Redirect = { source: string; destination: string; statusCode?: number };
+
+async function getRedirects(): Promise<Redirect[]> {
+  const redirects = await nextConfig.redirects?.();
+  if (!redirects) throw new Error("Next config did not return redirects.");
+  return redirects;
+}
 
 const EXPECTED_MAPPING: Record<string, string> = {
   // PRD §11 — English old pages.
@@ -41,7 +47,7 @@ const EXPECTED_MAPPING: Record<string, string> = {
 
 describe("next.config redirects (PRD §11 / URL-02 / TD-26)", () => {
   it("maps every old ASP/PHP URL to the correct new clean URL", async () => {
-    const redirects = (await nextConfig.redirects()) as Redirect[];
+    const redirects = await getRedirects();
     const bySource = new Map(redirects.map((r) => [r.source, r.destination]));
     for (const [source, destination] of Object.entries(EXPECTED_MAPPING)) {
       expect(bySource.get(source), `no redirect for ${source}`).toBe(destination);
@@ -49,7 +55,7 @@ describe("next.config redirects (PRD §11 / URL-02 / TD-26)", () => {
   });
 
   it("serves every redirect as status 301 and only rewrites old /eng|/chi paths", async () => {
-    const redirects = (await nextConfig.redirects()) as Redirect[];
+    const redirects = await getRedirects();
     expect(redirects.length).toBeGreaterThan(0);
     for (const redirect of redirects) {
       expect(redirect.statusCode).toBe(301);
@@ -66,7 +72,7 @@ describe("next.config redirects (PRD §11 / URL-02 / TD-26)", () => {
   });
 
   it("provides catch-alls for unmatched old paths (fall back to locale home)", async () => {
-    const redirects = (await nextConfig.redirects()) as Redirect[];
+    const redirects = await getRedirects();
     expect(redirects).toContainEqual(
       expect.objectContaining({ source: "/eng/:path*", destination: "/en/" })
     );
@@ -76,7 +82,7 @@ describe("next.config redirects (PRD §11 / URL-02 / TD-26)", () => {
   });
 
   it("does not shadow new locale routes or the root path (4.2)", async () => {
-    const redirects = (await nextConfig.redirects()) as Redirect[];
+    const redirects = await getRedirects();
     for (const redirect of redirects) {
       expect(redirect.source.startsWith("/en/")).toBe(false);
       expect(redirect.source.startsWith("/zh/")).toBe(false);

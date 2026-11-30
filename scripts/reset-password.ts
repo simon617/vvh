@@ -1,8 +1,6 @@
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "../src/lib/prisma";
 import bcrypt from "bcryptjs";
 import * as readline from "readline";
-
-const prisma = new PrismaClient();
 
 const rl = readline.createInterface({
   input: process.stdin,

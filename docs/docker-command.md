@@ -181,9 +181,10 @@ If you want to check if your container can access the outside world, the <target
 
 1. `node:24-alpine` builder: `npm ci` → `prisma generate` → `next build`
    (`output: "standalone"`).
-2. Slim runner: standalone `server.js` + `public/` + `_next/static` + Prisma
-   engine + the runtime CLI deps (`prisma`, `tsx`, `bcryptjs`, `@prisma/client`,
-   installed with `--omit=dev`); runs as non-root user `nextjs`.
+2. Slim runner: standalone `server.js` + `public/` + `_next/static` + generated
+   Prisma client + the runtime CLI deps (`prisma`, `tsx`, `bcryptjs`, `@prisma/client`,
+   `@prisma/adapter-better-sqlite3`, `dotenv`, installed with `--omit=dev`);
+   runs as non-root user `nextjs`.
 3. **No package manager in the runner.** `npm`, `npx` and `corepack` (plus the
    `yarn`/`pnpm` shims) are deleted after the runtime `npm install`. They carried
    their own copies of `undici`, `glob`, `minimatch`, `brace-expansion`,
