@@ -27,7 +27,7 @@ jobs:
         uses: ./.github/actions/node-setup
       - name: Audit production dependencies
         # Temporarily report-only until the upstream Picomatch fix is available.
-        continue-on-error: true
+        # continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
 
   gitleaks:
