@@ -1,6 +1,57 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: Inter, system-ui, -apple-system, sans-serif;
+
+  --color-primary: #1b2a4a;
+  --color-primary-50: #e8ecf3;
+  --color-primary-100: #c5cddf;
+  --color-primary-200: #9eabbf;
+  --color-primary-300: #7788a0;
+  --color-primary-400: #4c6380;
+  --color-primary-500: #1b2a4a;
+  --color-primary-600: #162442;
+  --color-primary-700: #111d39;
+  --color-primary-800: #0c1630;
+  --color-primary-900: #070e27;
+
+  --color-secondary: #9b1b30;
+  --color-secondary-50: #fce8eb;
+  --color-secondary-100: #f4c5cc;
+  --color-secondary-200: #e89eaa;
+  --color-secondary-300: #db7788;
+  --color-secondary-400: #cf5066;
+  --color-secondary-500: #9b1b30;
+  --color-secondary-600: #851628;
+  --color-secondary-700: #6e1121;
+  --color-secondary-800: #580c1a;
+  --color-secondary-900: #410713;
+
+  --color-accent: #c9a94e;
+  --color-accent-50: #f9f3e3;
+  --color-accent-100: #f0e3ba;
+  --color-accent-200: #e5d08e;
+  --color-accent-300: #dabd62;
+  --color-accent-400: #cfaa36;
+  --color-accent-500: #c9a94e;
+  --color-accent-600: #a98b3f;
+  --color-accent-700: #896d30;
+  --color-accent-800: #694f21;
+  --color-accent-900: #493112;
+
+  --color-background: #fff;
+  --color-background-light: #f5f6f8;
+  --color-text: #2d2d2d;
+  --color-border: #d1d5db;
+
+  --color-sidebar: #4b6cb7;
+  --color-sidebar-50: #ebf0f9;
+  --color-sidebar-100: #d6e0f3;
+  --color-sidebar-500: #4b6cb7;
+  --color-sidebar-600: #3d5a9e;
+  --color-sidebar-700: #2f4885;
+}
 
 @layer base {
   html {

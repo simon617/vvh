@@ -1,7 +1,7 @@
 # VVH Website Revamp — Developer Guide
 
 > **Project:** Vision Values Holdings Limited (HKEX: 862) — corporate website revamp
-> **Stack:** Node 24 · Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS · Prisma (SQLite) · next-intl 4 · TipTap · Vitest · Docker
+> **Stack:** Node 24 · Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Prisma (SQLite) · next-intl 4 · TipTap · Vitest · Docker
 > **Repo:** https://github.com/simon617/vvh (branch `phase-2b`)
 > **Docs:** `docs/` contains the phase plans (PRD, phase-1…phase-4), checklists, task lists and this guide.
 > **Tests:** 67 test files / **343 tests passing** · `npm run lint` exits 0 (6 warnings) · `npm run build` exit 0
@@ -102,7 +102,7 @@ This is the **orientation guide** for any developer who needs to work on this co
 | Path | Purpose |
 |------|---------|
 | `src/app/layout.tsx` | Root layout — loads global font + `globals.css`. |
-| `src/app/globals.css` | Tailwind base/components/utilities + custom component classes (`.director-cards`, buttons). |
+| `src/app/globals.css` | Tailwind 4 import, CSS-first theme tokens, typography plugin, and custom component classes (`.director-cards`, buttons). |
 | `src/app/not-found.tsx` | Global 404 fallback (English) — phase-4 localized 404 lives at `src/app/[locale]/not-found.tsx`. |
 | `src/app/[locale]/` | Everything locale-scoped lives here. Public routes: `page.tsx` (home) + 9 section pages. |
 | `src/app/[locale]/layout.tsx` | Public shell — Header, Sidebar, Footer, `NextIntlClientProvider`. |
@@ -170,7 +170,7 @@ into a client component; call `/api` instead. Pure modules (no server imports) a
 | `prisma.config.ts` | Prisma 7 CLI config: schema, migration path, seed command and `DATABASE_URL`. Loads `.env` explicitly. |
 | `package.json` | Scripts and ESM package mode. Prisma seed config lives in `prisma.config.ts`. See §6. |
 | `tsconfig.json` | `@/*` → `src/*` path alias. Always import via `@/...`, never relative for cross-folder. |
-| `tailwind.config.ts` | Tailwind theme + `@tailwindcss/typography` plugin (used by `.prose`). |
+| `postcss.config.cjs` | Tailwind 4 PostCSS integration via `@tailwindcss/postcss`. |
 | `vitest.config.ts` | Vitest config (jsdom, react plugin, alias, include `src/**/*.test.{ts,tsx}`). |
 | `eslint.config.mjs` | **ESLint flat config** (Next.js 16). Spreads `eslint-config-next/core-web-vitals` (which already wires `@typescript-eslint/parser` for `**/*.ts(x)`) + ignores for generated folders; pins `react-hooks/set-state-in-effect` to `warn`. |
 | `.env` / `.env.example` | Environment variables (see §7). |
