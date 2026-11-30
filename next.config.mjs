@@ -1,5 +1,5 @@
 /** @type {import('next').NextConfig} */
-const createNextIntlPlugin = require("next-intl/plugin");
+import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n.ts");
 
@@ -7,7 +7,7 @@ const withNextIntl = createNextIntlPlugin("./src/i18n.ts");
  * PRD §11 / URL-02 / TD-26 — 301 redirects from the old ASP site to the new
  * clean URLs.
  *
- * Implemented in `next.config.js` (NOT middleware): the next-intl middleware
+ * Implemented in `next.config.mjs` (NOT middleware): the next-intl middleware
  * early-skips any path containing a `.` (e.g. `.asp`, `.php`), so old URLs
  * would never reach a middleware-based redirect. `statusCode: 301` is used
  * instead of `permanent: true` (which Next.js maps to 308), per the PRD's
@@ -57,4 +57,4 @@ const nextConfig = {
   },
 };
 
-module.exports = withNextIntl(nextConfig);
+export default withNextIntl(nextConfig);

@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import type { PageContent } from "@prisma/client";
+import type { PageContent } from "@/generated/prisma/client";
 
 /**
  * Server-side data access for the CMS `pages` / `page_contents` tables.

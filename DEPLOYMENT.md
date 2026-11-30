@@ -163,7 +163,7 @@ rather than merely mitigated. 21 advisories remain overall (14 moderate, 7 high)
   async pages resolve `x-pathname` and pass it down as a `pathname` prop — breadcrumb behaviour is unchanged.
 - Tests call async server components as plain functions, so every `{ params: { … } }` became
   `{ params: Promise.resolve({ … }) }`; `src/lib/redirects.test.ts` now pins `// @vitest-environment node`
-  because importing `next.config.js` pulls in `next-intl/plugin`, whose filename resolution breaks under jsdom.
+  because importing `next.config.mjs` pulls in `next-intl/plugin`, whose filename resolution breaks under jsdom.
 
 **Production audit status:** `npm audit --omit=dev --audit-level=high` is temporarily
 report-only in `.github/workflows/security.yml` while upstream works on a fix for
@@ -220,7 +220,7 @@ the table above.
 - **`next lint` removed** → `"lint": "eslint ."` against the flat `eslint.config.mjs`, which spreads
   `eslint-config-next/core-web-vitals`. That preset already registers `@typescript-eslint/parser` for `**/*.ts(x)`,
   so no separate `/typescript` import is needed and no type-aware rules were introduced.
-- **Turbopack is the default builder** for dev *and* build (`next build --webpack` opts out). `next.config.js`
+- **Turbopack is the default builder** for dev *and* build (`next build --webpack` opts out). `next.config.mjs`
   needed **no** change — the next-intl plugin detects Next ≥ 16 and injects the Turbopack `resolveAlias` itself.
 - **`tsconfig.json` is rewritten by the build**: `jsx: "react-jsx"` (mandatory) and `.next/dev/types/**/*.ts` added
   to `include`. Committed as-is.

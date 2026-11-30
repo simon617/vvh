@@ -13,9 +13,10 @@ WORKDIR /app
 # build arg (deploy.yml) or use the default below.
 ARG NEXT_PUBLIC_SITE_URL=https://www.visionvalues.com.hk
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ENV DATABASE_URL=file:./data/vvh.db
 
 # OpenSSL is required by Prisma at build time.
-RUN apk add --no-cache openssl
+RUN apk add --no-cache openssl python3 make g++
 
 # Install dependencies first for better layer caching. `npm ci` runs the
 # `postinstall` hook which executes `prisma generate` (schema copied first).
@@ -24,6 +25,8 @@ RUN apk add --no-cache openssl
 # Keep in sync with .github/actions/node-setup/action.yml and package-lock.json generation.
 COPY package.json package-lock.json* ./
 COPY prisma/schema.prisma ./prisma/schema.prisma
+COPY prisma.config.ts ./
+COPY src/lib/prisma-url.ts ./src/lib/prisma-url.ts
 RUN npm install -g --no-audit --no-fund npm@11 \
   && npm ci
 
@@ -31,13 +34,8 @@ RUN npm install -g --no-audit --no-fund npm@11 \
 COPY . .
 RUN npm run build
 
-# Bootstrap the initial SQLite database (schema + seeded baseline content) into
-# the image, so `docker compose up` works on a FRESH volume. `db push` matches
-# the schema (same as the dev `npm run db:push` flow) and `npm run seed` upserts
-# the CMS pages + their EN/ZH content rows.
-# > ENV DATABASE_URL=file:./data/vvh.db
-# > RUN npx prisma db push --skip-generate \
-# >  && npm run seed
+# The entrypoint bootstraps the SQLite schema and baseline content when the
+# persisted database volume is empty.
 
 ############################
 # Stage 2: Runtime          #
@@ -49,7 +47,8 @@ WORKDIR /app
 # OpenSSL for Prisma at runtime. `zlib` is upgraded deliberately: the base image
 # ships zlib 1.3.2-r1, which Trivy reports as CVE-2026-4738 (fixed in 1.4-r0).
 # Targeted upgrade (not a blanket `apk upgrade`) to keep the image reproducible.
-RUN apk add --no-cache openssl \
+RUN apk add --no-cache openssl libstdc++ \
+  && apk add --no-cache --virtual .build-deps python3 make g++ \
   && apk upgrade --no-cache zlib
 
 ENV NODE_ENV=production
@@ -69,7 +68,7 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/src ./src
 
@@ -77,7 +76,8 @@ COPY --from=builder /app/src ./src
 #   bcryptjs — used by the app
 #   prisma   — CLI needed for `prisma db push` in the entrypoint
 #   tsx      — TypeScript runtime, needed because the seed is `prisma/seed.ts`
-RUN npm install --no-save --omit=dev bcryptjs prisma tsx @prisma/client
+RUN npm install --no-save --omit=dev bcryptjs prisma tsx @prisma/client @prisma/adapter-better-sqlite3 dotenv \
+  && apk del .build-deps
 
 # Remove the package manager from the runtime image — the app never needs npm at
 # runtime (the entrypoint calls ./node_modules/.bin/* directly). The npm/corepack

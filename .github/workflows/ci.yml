@@ -16,6 +16,7 @@ permissions:
 
 env:
   NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://www.visionvalues.com.hk' }}
+  DATABASE_URL: file:./data/vvh.db
 
 jobs:
   ci:
