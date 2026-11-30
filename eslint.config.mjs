@@ -17,6 +17,7 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 const config = [
   ...nextVitals,
   {
+    files: ["**/*.{js,jsx,ts,tsx}"],
     rules: {
       // `react-hooks/set-state-in-effect` is new in eslint-plugin-react-hooks v7
       // (pulled in by eslint-config-next@16) and ships as an *error* in that
@@ -36,6 +37,7 @@ const config = [
     // that must not be linted now that the scope is the whole project.
     ignores: [
       "coverage/**",
+      "src/generated/**",
       "prisma/data/**",
       "uploads/**",
       "*.tsbuildinfo",

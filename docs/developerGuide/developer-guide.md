@@ -4,7 +4,7 @@
 > **Stack:** Node 24 · Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS · Prisma (SQLite) · next-intl 4 · TipTap · Vitest · Docker
 > **Repo:** https://github.com/simon617/vvh (branch `phase-2b`)
 > **Docs:** `docs/` contains the phase plans (PRD, phase-1…phase-4), checklists, task lists and this guide.
-> **Tests:** 66 test files / **339 tests passing** · `npm run lint` exits 0 (6 warnings) · `npm run build` exit 0
+> **Tests:** 67 test files / **343 tests passing** · `npm run lint` exits 0 (6 warnings) · `npm run build` exit 0
 
 ---
 
@@ -126,7 +126,7 @@ This is the **orientation guide** for any developer who needs to work on this co
 
 | File | Kind | Purpose | Links to |
 |------|------|---------|----------|
-| `prisma.ts` | singleton | Global Prisma client. | Imported by every DB-access lib + routes + seed. |
+| `prisma.ts` | server singleton | Global Prisma 7 client with the better-sqlite3 driver adapter. Relative SQLite URLs are resolved against `prisma/` to preserve the existing DB path. | Imported by DB-access libs, routes and operational scripts. |
 | `auth.ts` | server | JWT + bcrypt: `getSession`, `hashPassword`, `comparePassword`, `adminExists`, `createAdminUser`, `validateAdmin`, `changePassword`. | Auth routes, admin layout, dashboard. |
 | `page-content.ts` | server | CRUD for `Page`/`PageContent`: `getPageContent`, `getPageBySlug`, `upsertPageContent`, `listPagesWithContent`, `getRecentPageActivity`. | Public `getPageData`, `/api/pages*`, admin pages listing + dashboard. |
 | `page-content-validation.ts` | pure | Validates PUT body shape. Kept **out** of the route (Next requires route files to export only HTTP handlers). | `/api/pages/[slug]`. |
@@ -166,8 +166,9 @@ into a client component; call `/api` instead. Pure modules (no server imports) a
 
 | File | Purpose |
 |------|---------|
-| `next.config.js` | next-intl plugin, `output: "standalone"`, images unoptimized. |
-| `package.json` | Scripts + Prisma seed config. See §6. |
+| `next.config.mjs` | ESM Next config: next-intl plugin, `output: "standalone"`, images unoptimized. |
+| `prisma.config.ts` | Prisma 7 CLI config: schema, migration path, seed command and `DATABASE_URL`. Loads `.env` explicitly. |
+| `package.json` | Scripts and ESM package mode. Prisma seed config lives in `prisma.config.ts`. See §6. |
 | `tsconfig.json` | `@/*` → `src/*` path alias. Always import via `@/...`, never relative for cross-folder. |
 | `tailwind.config.ts` | Tailwind theme + `@tailwindcss/typography` plugin (used by `.prose`). |
 | `vitest.config.ts` | Vitest config (jsdom, react plugin, alias, include `src/**/*.test.{ts,tsx}`). |
@@ -283,7 +284,7 @@ All API routes guard themselves with `requireSession()` (a `{session, error}` re
 
 | Route / feature | File | Purpose |
 |-----------------|------|---------|
-| 301 redirects (old `/eng`·`/chi` ASP/PHP URLs → clean URLs) | `next.config.js` `redirects()` | PRD §11 mapping with `statusCode: 301` (Next's `permanent: true` maps to 308); catch-alls `/eng/:path*`→`/en/`, `/chi/:path*`→`/zh/`. Table asserted by `src/lib/redirects.test.ts`. Root `/`→`/en/` is done by the next-intl middleware (verify, don't duplicate). |
+| 301 redirects (old `/eng`·`/chi` ASP/PHP URLs → clean URLs) | `next.config.mjs` `redirects()` | PRD §11 mapping with `statusCode: 301` (Next's `permanent: true` maps to 308); catch-alls `/eng/:path*`→`/en/`, `/chi/:path*`→`/zh/`. Table asserted by `src/lib/redirects.test.ts`. Root `/`→`/en/` is done by the next-intl middleware (verify, don't duplicate). |
 | `/sitemap.xml` | `sitemap.xml/route.ts` + `src/lib/sitemap.ts` | Dynamic sitemap of **published** `page_contents` rows × locales plus the static `announcements` page; `dynamic = "force-dynamic"` (never statically optimized); absolute URLs from `NEXT_PUBLIC_SITE_URL`; `home` maps to `/en/`,`/zh/`. |
 | `/robots.txt` | `robots.txt/route.ts` + `src/lib/robots.ts` | `User-agent: *` / `Allow: /` + absolute `Sitemap:` URL. |
 | Open Graph tags | `src/lib/metadata.ts` → `buildPageMetadata(data, locale)` | `og:title/description/image` on every public page via `generateMetadata`; image = hero (`getUploadUrl`) else `/logo.svg` (TD-29); locale `en_HK`/`zh_HK`. |
@@ -307,6 +308,10 @@ All API routes guard themselves with `requireSession()` (a `{session, error}` re
 ## 5. Database (Prisma + SQLite)
 
 ### 5.1 Schema (`prisma/schema.prisma`)
+
+Prisma 7 uses the `prisma-client` generator with output under `src/generated/prisma`.
+The datasource URL and seed command live in the root `prisma.config.ts`; the shared
+SQLite URL resolver keeps the CLI and driver adapter pointed at `prisma/data/vvh.db`.
 
 | Model | Purpose | Notes |
 |-------|---------|-------|
@@ -348,11 +353,11 @@ All API routes guard themselves with `requireSession()` (a `{session, error}` re
 | `typecheck` | `tsc --noEmit` | TypeScript check without emitting files. |
 | `test` | `vitest run` | Run all tests. |
 | `test:watch` | `vitest` | Watch mode. |
-| `db:migrate` | `prisma migrate dev` | Create/apply migrations. |
+| `db:migrate` | `prisma migrate dev` | Create/apply migrations using `prisma.config.ts`. |
 | `db:push` | `prisma db push` | Push schema without migration file (dev). |
 | `db:studio` | `prisma studio` | Browser DB viewer. |
-| `seed` / `content:migrate` | `prisma db seed` | Runs `prisma/seed.ts` (idempotent). |
-| `postinstall` | `prisma generate` | Auto-generates Prisma client on install. |
+| `seed` / `content:migrate` | `prisma db seed` | Runs `prisma/seed.ts` from the Prisma config (idempotent). |
+| `postinstall` | `prisma generate` | Auto-generates the Prisma 7 client into `src/generated/prisma` on install. |
 | `backup` | `tsx scripts/backup.ts` | Archives SQLite + uploads. |
 | `reset-password` | `tsx scripts/reset-password.ts` | CLI admin password reset (bcrypt 12 rounds — compat with in-app change). |
 | `import:content` | `tsx scripts/import-report-rows.ts` | Imports downloaded Financial/ESG report PDFs into DB report rows (idempotent; tolerant filename matching — see §3.8). |
@@ -362,7 +367,7 @@ All API routes guard themselves with `requireSession()` (a `{session, error}` re
 
 | Var | Used by | Purpose |
 |-----|---------|---------|
-| `DATABASE_URL` | Prisma | SQLite file path (`file:./data/vvh.db`). |
+| `DATABASE_URL` | Prisma CLI + `src/lib/prisma.ts` | SQLite file path (`file:./data/vvh.db`). A shared resolver maps it to the existing `prisma/data/vvh.db` location for both the Prisma CLI and app adapter. Required for Prisma CLI commands and client initialization. |
 | `JWT_SECRET` | `src/lib/auth.ts` | Signs/verifies admin session tokens. |
 | `NEXT_PUBLIC_SITE_URL` | `src/lib/uploads.ts` (`getUploadUrl`), `src/lib/metadata.ts`, sitemap/robots routes | Absolute URLs for uploads, OG images, sitemap and robots.txt (Phase 4). |
 | `UPLOAD_DIR` | upload helpers/routes | Uploads root (default `./uploads`). |
@@ -387,7 +392,7 @@ All API routes guard themselves with `requireSession()` (a `{session, error}` re
   `{ params }: { params: Promise<{ … }> }` (also awaited inside the handler), e.g.
   `await GET(request, { params: Promise.resolve({ slug: "home" }) })`.
 - **Environment:** `vitest.config.ts` defaults to `jsdom`. Add a `// @vitest-environment node`
-  docblock to any suite that imports `next.config.js` (e.g. `src/lib/redirects.test.ts`) — the
+  docblock to any suite that imports `next.config.mjs` (e.g. `src/lib/redirects.test.ts`) — the
   next-intl plugin resolves its own filename from the document base URL and breaks under jsdom.
 - **Database boundary:** mock `@/lib/page-content` / `@/lib/auth` / Prisma at the module seam —
   never hit a real SQLite DB in unit tests (`src/lib/pages.test.ts`, `page-content.test.ts`, etc. are
@@ -477,7 +482,7 @@ All API routes guard themselves with `requireSession()` (a `{session, error}` re
     - **`next lint` is gone** — `npm run lint` is `eslint .` with the flat `eslint.config.mjs`. Add new rule
       overrides there, not to an `.eslintrc.json` (deleted).
     - **Do not add** `next.config.ts`, experimental flags, `serverExternalPackages` or Cache Components opt-ins
-      without a plan: `next.config.js` is intentionally untouched and the next-intl plugin self-detects Next ≥ 16.
+      without a plan: `next.config.mjs` keeps the stable config, and the next-intl plugin self-detects Next ≥ 16.
     - Any `path` call Turbopack cannot statically scope **must** be annotated `/*turbopackIgnore: true*/`, otherwise
       the whole project is traced into `.next/standalone` and shipped inside the Docker image.
     - Full rationale and the verification log: `DEPLOYMENT.md` §2.4.

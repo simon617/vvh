@@ -5,6 +5,7 @@ node_modules
 out
 /build
 coverage
+src/generated
 
 # ---- vcs / metadata ----
 .github

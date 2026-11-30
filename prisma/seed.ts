@@ -1,11 +1,9 @@
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "../src/lib/prisma";
 import {
   getPlaceholder,
   PLACEHOLDER_SLUGS,
 } from "../src/lib/placeholders";
 import { catalogEnvelopeFor } from "../scripts/report-catalog";
-
-const prisma = new PrismaClient();
 
 /**
  * Page slugs must match src/lib/navigation.ts (NAV_SLUGS) exactly so the

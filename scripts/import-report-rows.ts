@@ -16,7 +16,7 @@
  *  Filename matching is tolerant (see `canonicalName`): lowercase, ignores a
  *  CMS-upload `<epochMs>-` prefix, treats separator runs as equivalent.
  */
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "../src/lib/prisma";
 import fs from "fs";
 import path from "path";
 import { buildReportContent, type ReportRowItem } from "../src/lib/report-rows";
@@ -26,8 +26,6 @@ import {
   stableId,
   type ReportCatalogEntry,
 } from "./report-catalog";
-
-const prisma = new PrismaClient();
 
 const UPLOAD_ROOT = path.resolve("uploads", "reports");
 
