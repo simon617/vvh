@@ -24,12 +24,13 @@ RUN apk add --no-cache openssl python3 make g++
 # ("Cannot read properties of null (reading 'edgesOut')"), so we pin npm 11.
 # Keep in sync with .github/actions/node-setup/action.yml and package-lock.json generation.
 COPY package.json package-lock.json* ./
-RUN npm ci && npm cache clean --force && rm -rf /root/.npm/_cacache
+RUN npm install -g --no-audit --no-fund npm@11 \
+  && npm ci \
+  && npm cache clean --force \
+  && rm -rf /root/.npm/_cacache
 COPY prisma/schema.prisma ./prisma/schema.prisma
 COPY prisma.config.ts ./
 COPY src/lib/prisma-url.ts ./src/lib/prisma-url.ts
-RUN npm install -g --no-audit --no-fund npm@11 \
-  && npm ci
 
 # Copy the rest of the source and build the standalone output.
 COPY . .
