@@ -24,6 +24,7 @@ RUN apk add --no-cache openssl python3 make g++
 # ("Cannot read properties of null (reading 'edgesOut')"), so we pin npm 11.
 # Keep in sync with .github/actions/node-setup/action.yml and package-lock.json generation.
 COPY package.json package-lock.json* ./
+RUN npm ci && npm cache clean --force && rm -rf /root/.npm/_cacache
 COPY prisma/schema.prisma ./prisma/schema.prisma
 COPY prisma.config.ts ./
 COPY src/lib/prisma-url.ts ./src/lib/prisma-url.ts
@@ -49,7 +50,8 @@ WORKDIR /app
 # Targeted upgrade (not a blanket `apk upgrade`) to keep the image reproducible.
 RUN apk add --no-cache openssl libstdc++ \
   && apk add --no-cache --virtual .build-deps python3 make g++ \
-  && apk upgrade --no-cache zlib
+  && apk upgrade --no-cache zlib \
+  && apk info -v zlib
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -77,6 +79,7 @@ COPY --from=builder /app/src ./src
 #   prisma   — CLI needed for `prisma db push` in the entrypoint
 #   tsx      — TypeScript runtime, needed because the seed is `prisma/seed.ts`
 RUN npm install --no-save --omit=dev bcryptjs prisma tsx @prisma/client @prisma/adapter-better-sqlite3 dotenv \
+  && npm cache clean --force \
   && apk del .build-deps
 
 # Remove the package manager from the runtime image — the app never needs npm at

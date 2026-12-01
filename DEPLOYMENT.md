@@ -275,7 +275,8 @@ image no longer ships the package manager at all**:
 
 - `Dockerfile` (runner stage) deletes `/usr/local/lib/node_modules/{npm,corepack}` and the
   `npm`/`npx`/`corepack`/`yarn`/`yarnpkg`/`pnpm`/`pnpx` shims in `/usr/local/bin`, **after** the `npm install` that
-  seeds the runtime CLI deps. npm stays available in the **builder** stage.
+  seeds the runtime CLI deps. It also clears npm's download cache after install; npm stays available in the
+  **builder** stage.
 - `docker-entrypoint.sh` calls the local binaries directly — `/app/node_modules/.bin/prisma db push` and
   `/app/node_modules/.bin/tsx /app/prisma/seed.ts`. The seed is run with `tsx` rather than `prisma db seed`, because
   the Prisma seed runner shells out to `npx` (which no longer exists at runtime). `deploy.sh` already invoked
@@ -510,7 +511,7 @@ CI → Security → Deploy. So "CI green before Security before Deploy" is enfor
 |---|---|---|---|
 | 1. Merge gate (should this code be allowed onto main)| Branch protection required checks (§5.2) | PR time | Nothing merges to `main` unless `CI / ci` + the Security jobs are green — Deploy only ever sees merge-gated commits. |
 | 2. Same-push ordering (Has this exact commit proven itself) | `wait-for-checks` step in `deploy.yml` | Push to `main` | Deploy builds/pushes only after the *same* commit's CI + Security check-runs succeed. Skipped on manual `workflow_dispatch` — an operator-initiated override. |
-| 3. Runtime gate (is the artifact actually safe to ship)| Trivy **image** scan (`exit-code: 1` on CRITICAL) | Build time, `deploy.yml` | No image with unfixed CRITICAL vulns is pushed to GHCR or deployed. |
+| 3. Runtime gate (is the artifact actually safe to ship)| Trivy **image** SARIF report (all severities) plus a separate vulnerability gate (`exit-code: 1` on unfixed HIGH or CRITICAL) | Build time, `deploy.yml` | Full findings are uploaded to Code Scanning; no image with unfixed HIGH or CRITICAL vulnerabilities is pushed to GHCR or deployed. |
 
 **What actually runs per trigger** (simplified so a push to `main` is not triplicated):
 
@@ -536,7 +537,7 @@ separate).
 |---|---|
 | `.github/workflows/ci.yml` | Shared Node setup → lint → vitest → `next build` → `tsc --noEmit` on PRs + pushes to `main` |
 | `.github/workflows/security.yml` | Production `npm audit` (temporarily non-blocking), Gitleaks (SARIF), Trivy FS (SARIF, report-only — **skipped on push**), CodeQL; weekly cron |
-| `.github/workflows/deploy.yml` | `wait-for-checks` (push only, §5.7) → build → Trivy image gate (fails on CRITICAL) → push `:latest` + `:sha` → SSH deploy (gated by `DEPLOY_ENABLED` + `production` env) |
+| `.github/workflows/deploy.yml` | `wait-for-checks` (push only, §5.7) → build → full Trivy SARIF report + HIGH/CRITICAL vulnerability gate → push `:latest` + `:sha` → SSH deploy (gated by `DEPLOY_ENABLED` + `production` env) |
 | `.github/actions/node-setup/action.yml` | Shared Node 24 + npm 11 install for CI/Security — the npm 11 pin lives in exactly one place |
 | `.github/dependabot.yml` | Weekly npm + GitHub Actions bump PRs, grouped |
 | `Dockerfile` | Multi-stage `node:24-alpine`; standalone build; seeded SQLite baked in; non-root `nextjs` user; `ARG NEXT_PUBLIC_SITE_URL` |
