@@ -2,9 +2,9 @@
 
 > **Project:** Vision Values Holdings Limited (HKEX: 862) — corporate website revamp
 > **Stack:** Node 24 · Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Prisma (SQLite) · next-intl 4 · TipTap · Vitest · Docker
-> **Repo:** https://github.com/simon617/vvh (branch `phase-2b`)
+> **Repo:** https://github.com/simon617/vvh
 > **Docs:** `docs/` contains the phase plans (PRD, phase-1…phase-4), checklists, task lists and this guide.
-> **Tests:** 67 test files / **343 tests passing** · `npm run lint` exits 0 (6 warnings) · `npm run build` exit 0
+> **CI:** Node.js 24 with npm 11; runs `npm run lint`, `npm test`, `npm run build` and `npm run typecheck`.
 
 ---
 
@@ -93,7 +93,7 @@ This is the **orientation guide** for any developer who needs to work on this co
 | `scripts/` | One-off Node/TS operational scripts (CLI). | Run with `tsx`. Do not import Next.js server-only modules here. |
 | `messages/` | i18n translation files (`en.json`, `zh.json`). | Add a key to BOTH files whenever you add a new label. |
 | `public/` | Build-time static assets served as-is (e.g. `/logo.svg`). | Logos, favicons, static PDFs you want bundled at build time. |
-| `uploads/` | Runtime-uploaded files (images, report PDFs). **Not** served by Next static — served by the `/uploads/[...path]` route handler. | Header images, logos, report PDFs. Mirrored into Docker volume. |
+| `uploads/` | Runtime-uploaded files (images, report PDFs). **Not** served by Next static — served by the `/uploads/[...path]` route handler. | Header images, logos, report PDFs. Persisted by Compose mounts. |
 | `.github/` | Skills / repo conventions used by agents. | Read `.github/skills/tdd` + `nextjs-developer` before adding feature code. |
 | `backups/` | Created at runtime by `npm run backup`. | Ignore in git. |
 
@@ -171,10 +171,12 @@ into a client component; call `/api` instead. Pure modules (no server imports) a
 | `package.json` | Scripts and ESM package mode. Prisma seed config lives in `prisma.config.ts`. See §6. |
 | `tsconfig.json` | `@/*` → `src/*` path alias. Always import via `@/...`, never relative for cross-folder. |
 | `postcss.config.cjs` | Tailwind 4 PostCSS integration via `@tailwindcss/postcss`. |
-| `vitest.config.mts` | Vitest 5 config (jsdom, React plugin, alias, include `src/**/*.test.{ts,tsx}`). |
+| `vitest.config.mts` | Vitest config (jsdom, React plugin, alias, includes `src/**/*.test.{ts,tsx}`). |
 | `eslint.config.mjs` | **ESLint flat config** (Next.js 16). Spreads `eslint-config-next/core-web-vitals` (which already wires `@typescript-eslint/parser` for `**/*.ts(x)`) + ignores for generated folders; pins `react-hooks/set-state-in-effect` to `warn`. |
 | `.env` / `.env.example` | Environment variables (see §7). |
-| `docker-compose.yml` / `Dockerfile` | Containerized production-like setup with SQLite + uploads volumes. |
+| `docker-compose.yml` / `Dockerfile` | Local Docker build; Compose bind-mounts `prisma/data/` and `uploads/` from the host. |
+| `docker-compose.prod.yml` | Production image configuration; uses the named `vvh_sqlite-data` database volume and a host `uploads/` directory. |
+| `.nvmrc` / `.node-version` | Node.js 24 development version. |
 | `tools/` | PowerShell download scripts (live-site PDFs) + catalog source for `import:content`. |
 
 ### 3.8 `scripts` — operational CLI scripts
@@ -344,11 +346,49 @@ SQLite URL resolver keeps the CLI and driver adapter pointed at `prisma/data/vvh
 
 ## 6. Commands (`package.json`)
 
+### Prerequisites and first-time setup
+
+- Node.js 24 (the repository pins this in `.nvmrc` and `.node-version`); CI and
+  the Docker builder use npm 11.
+- SQLite is bundled through Prisma's `better-sqlite3` adapter; no separate DB
+  server is needed.
+
+From the repository root, in PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+# Set a unique JWT_SECRET in .env before running the app.
+New-Item -ItemType Directory -Force .\prisma\data
+npm install --global npm@11
+npm ci
+npm run db:push
+npm run seed
+npm run dev
+```
+
+The development server listens on port **3000**; open `http://localhost:3000/en/`.
+`npm ci` runs `postinstall` and generates the Prisma client. `DATABASE_URL` in
+`.env` points to `prisma/data/vvh.db`; `db:push` creates/updates its schema and
+`seed` installs the baseline CMS content.
+
+### Build and run
+
+```powershell
+npm run build
+```
+
+The project sets `output: "standalone"`. Next.js does not support `next start`
+for standalone output; use the Docker workflow in [docker-command.md](../docker-command.md)
+for a production-like run. The Dockerfile copies the standalone server and its
+static assets into the runtime image.
+
+### Available npm scripts
+
 | Script | Command | Purpose |
 |--------|---------|---------|
 | `dev` | `next dev` | Local dev server. |
 | `build` | `next build` | Production build. |
-| `start` | `next start` | Serve production build. |
+| `start` | `next start` | Present in `package.json`, but incompatible with this project's `output: "standalone"` setting; use the Docker runtime for production-like runs. |
 | `lint` | `eslint .` | ESLint. Next.js 16 removed `next lint`; config is the flat `eslint.config.mjs` (spreads `eslint-config-next/core-web-vitals`). |
 | `typecheck` | `tsc --noEmit` | TypeScript check without emitting files. |
 | `test` | `vitest run` | Run all tests. |
@@ -368,36 +408,46 @@ SQLite URL resolver keeps the CLI and driver adapter pointed at `prisma/data/vvh
 | Var | Used by | Purpose |
 |-----|---------|---------|
 | `DATABASE_URL` | Prisma CLI + `src/lib/prisma.ts` | SQLite file path (`file:./data/vvh.db`). A shared resolver maps it to the existing `prisma/data/vvh.db` location for both the Prisma CLI and app adapter. Required for Prisma CLI commands and client initialization. |
-| `JWT_SECRET` | `src/lib/auth.ts` | Signs/verifies admin session tokens. |
-| `NEXT_PUBLIC_SITE_URL` | `src/lib/uploads.ts` (`getUploadUrl`), `src/lib/metadata.ts`, sitemap/robots routes | Absolute URLs for uploads, OG images, sitemap and robots.txt (Phase 4). |
+| `JWT_SECRET` | `src/lib/auth.ts` | Signs/verifies admin session tokens. Set a unique secret; do not rely on the source's development fallback. |
+| `NEXT_PUBLIC_SITE_URL` | `src/lib/uploads.ts` (`getUploadUrl`), `src/lib/metadata.ts`, sitemap/robots routes | Absolute URLs for uploads, OG images, sitemap and robots.txt. Next.js inlines this value at build time; pass it as a Docker build argument when building an image for a different site URL. |
 | `UPLOAD_DIR` | upload helpers/routes | Uploads root (default `./uploads`). |
 | `MAX_FILE_SIZE` | upload helpers | Image upload limit (default 5 MB). |
 | `MAX_DOC_SIZE` | upload helpers | Report/document upload limit (default 50 MB). |
-| `SMTP_HOST`/`SMTP_PORT`/`SMTP_RECIPIENT` | `src/lib/email.ts` | Contact-form email (IP-based auth, D10; `SMTP_USER`/`SMTP_PASS` opt-in fallback). Missing `SMTP_RECIPIENT` → 502. |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_RECIPIENT` | `src/lib/email.ts` | Contact-form email; host and recipient are needed to send. Port defaults to 25. |
+| `SMTP_USER` / `SMTP_PASS` | `src/lib/email.ts` | Optional SMTP credential fallback; both must be set to enable authentication. |
+| `PORT` / `HOSTNAME` | Dockerfile / production Compose | Runtime listen settings; the image defaults to port `3000` and host `0.0.0.0`. |
+| `NODE_ENV` | Next.js / production Compose | Production Compose sets `production`; Next.js manages the local development mode. |
 | `LOGO_FILE_PATH` | `src/lib/logo.ts` | Test-only override for logo writes. |
+| `MIGRATE_ON_DEPLOY` | `deploy.sh` | Production-server-only migration switch; defaults to `false`. |
+
+`.env.example` documents the variables intended for local setup and production
+deployment. The default `docker-compose.yml` forwards the variables listed in
+that Compose file; it does not forward every optional application variable
+(including `MAX_DOC_SIZE`, `SMTP_USER`, or `SMTP_PASS`).
 
 ---
 
 ## 8. Testing Conventions
 
-- Framework: **Vitest** + Testing Library (`jest-dom`). Config in `vitest.config.ts` (jsdom, `@` → `src`).
+- Framework: **Vitest** + Testing Library (`jest-dom`). Config in `vitest.config.mts` (jsdom, `@` → `src`).
 - Test files live **next to the code** (`*.test.ts` / `*.test.tsx`) — this is a deliberate pattern.
 - **Use `renderWithLocale(ui, "en"|"zh")`** (from `src/test/utils.tsx`) for any component that calls
   `useTranslations`; it wraps in `NextIntlClientProvider` with the real `messages/*.json`.
 - **Server-component tests:** `await Component({ params: ... })` to resolve the JSX, then render it.
-  Since Next.js 15 `params` is a **Promise**, so pass `Promise.resolve(...)`, e.g.
+  In this Next.js app, `params` is a **Promise**, so pass `Promise.resolve(...)`, e.g.
   `renderWithLocale(await BoardOfDirectorsPage({ params: Promise.resolve({ locale: "en" }) }))`.
   Mock `getPageData` (`@/lib/pages`) via `vi.mock` + `vi.hoisted`.
 - **Route tests** use `next/server` `NextRequest`; the second handler argument is
   `{ params }: { params: Promise<{ … }> }` (also awaited inside the handler), e.g.
   `await GET(request, { params: Promise.resolve({ slug: "home" }) })`.
-- **Environment:** `vitest.config.ts` defaults to `jsdom`. Add a `// @vitest-environment node`
+- **Environment:** `vitest.config.mts` defaults to `jsdom`. Add a `// @vitest-environment node`
   docblock to any suite that imports `next.config.mjs` (e.g. `src/lib/redirects.test.ts`) — the
   next-intl plugin resolves its own filename from the document base URL and breaks under jsdom.
 - **Database boundary:** mock `@/lib/page-content` / `@/lib/auth` / Prisma at the module seam —
   never hit a real SQLite DB in unit tests (`src/lib/pages.test.ts`, `page-content.test.ts`, etc. are
   examples).
-- **Run:** `npm test` (full), or `npx vitest run <path>` for a subset.
+- **Run:** `npm test` (full), or `npx vitest run <path>` for a subset. CI also runs
+  `npm run lint`, `npm run build`, and `npm run typecheck`.
 ---
 
 ## 9. Conventions, Rules & Gotchas (read before touching code)
@@ -436,7 +486,7 @@ SQLite URL resolver keeps the CLI and driver adapter pointed at `prisma/data/vvh
    When adding a new structured page, register its slug here and add a matching public render path.
 8. **Uploads must stay relative.** Store `/uploads/...` paths in the DB; construct absolute URLs at
    render time (`getUploadUrl`). `uploads/` are served by the `/uploads` route handler (not `public/`),
-   so runtime uploads survive `output: "standalone"` and the Docker volume.
+   so runtime uploads survive `output: "standalone"` and the Docker mount.
 
 9. **Logo contract.** `Logo.tsx` loads `/logo.svg`. In dev, `/api/logo` overwrites `public/logo.svg`;
    in a standalone prod build it writes to `UPLOAD_DIR/logo.svg` (served at `/uploads/logo.svg`) —
@@ -456,16 +506,15 @@ SQLite URL resolver keeps the CLI and driver adapter pointed at `prisma/data/vvh
 
 12. **Slug sync.** When adding a page, keep slugs in sync across `navigation.ts` (nav source of truth — includes `announcements`, which is **public-only**), `placeholders.ts` (fallback content — **exclude** `announcements`), and `prisma/seed.ts` (CMS pages — **exclude** `announcements`).
 
-13. **Tests to keep green.** Target the current count on `npm test` (66 files / 335 tests);
-    `npm run lint` must exit **0** (warnings only: `admin/setup` useEffect deps, `Logo` `<img>`, two
-    `window.location.assign`, two `react-hooks/set-state-in-effect` in `ReportsTable.tsx`); `npm run build`
-    (Turbopack) exits 0.
+13. **Checks to keep green.** Run the same checks as CI: `npm run lint`, `npm test`,
+    `npm run build`, and `npm run typecheck`. Do not rely on a fixed test-count or
+    lint-warning baseline; these change as the codebase evolves.
 
-14. **Docs discipline.** Every code change is expected to update `docs/phase-2b-tasklist.md`
-    (Files Modified + commit) so the work is traceable. Phase plans/checklists should stay in sync
-    with behaviors (e.g. unpublished→placeholder).
+14. **Documentation.** Update the relevant setup, deployment, or feature documentation when
+    behavior changes. Completed phase task lists are historical records; do not append unrelated
+    work to them.
 
-15. **Next.js 15 async request APIs (breaking change).** `params`, `searchParams`, `cookies()` and
+15. **Async request APIs.** In the current Next.js version, `params`, `searchParams`, `cookies()` and
     `headers()` are all **async** now — always `await` them:
     - Page / layout / route props: declare `params: Promise<{ locale: string }>`, then
       `const { locale } = await params;` before using it.
@@ -474,7 +523,7 @@ SQLite URL resolver keeps the CLI and driver adapter pointed at `prisma/data/vvh
     - `TemplateShell` is deliberately **synchronous** — resolve `x-pathname` in the async page and pass it
       down as the `pathname` prop (React only supports async components on the server).
     - Tests call async server components as functions, so pass `params: Promise.resolve({ … })`.
-    See `DEPLOYMENT.md` §2.3 for the full Next 15 migration notes.
+    See `DEPLOYMENT.md` §2.3 for the migration notes.
 
 16. **Next.js 16 specifics.**
     - **Turbopack is the default builder** for `next dev` *and* `next build` (opt out with `next build --webpack`).
@@ -489,5 +538,16 @@ SQLite URL resolver keeps the CLI and driver adapter pointed at `prisma/data/vvh
 
 ---
 
-*End of VVH Developer Guide. See also `docs/phase-2b-tasklist.md` (work log / file trace) and the
-phase docs for the history and rationale behind the current architecture.*
+## 10. Contribution Workflow
+
+1. Create a focused topic branch from `main`.
+2. Make the change and update directly related documentation and tests.
+3. Before opening a pull request, run `npm run lint`, `npm test`, `npm run build`,
+   and `npm run typecheck` from the repository root.
+4. Open a pull request targeting `main` and review the CI and Security workflow
+   results. Both workflows are configured for pull requests to `main`.
+
+---
+
+*End of VVH Developer Guide. See the phase docs for project history and the rationale behind
+the current architecture.*
