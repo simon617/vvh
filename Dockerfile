@@ -46,13 +46,12 @@ RUN npm run build
 FROM node:24-alpine AS runner
 WORKDIR /app
 
-# OpenSSL for Prisma at runtime. `zlib` is upgraded deliberately: the base image
-# ships zlib 1.3.2-r1, which Trivy reports as CVE-2026-4738 (fixed in 1.4-r0).
-# Targeted upgrade (not a blanket `apk upgrade`) to keep the image reproducible.
+# Runtime libraries for Prisma. Keep the targeted upgrades for packages flagged
+# by Trivy; do not use a blanket `apk upgrade`.
 RUN apk add --no-cache openssl libstdc++ \
   && apk add --no-cache --virtual .build-deps python3 make g++ \
-  && apk upgrade --no-cache zlib \
-  && apk info -v zlib
+  && apk upgrade --no-cache busybox busybox-binsh ssl_client openssl libcrypto3 libssl3 zlib \
+  && apk info -v busybox busybox-binsh ssl_client openssl libcrypto3 libssl3 zlib
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -79,7 +78,7 @@ COPY --from=builder /app/src ./src
 #   bcryptjs — used by the app
 #   prisma   — CLI needed for `prisma db push` in the entrypoint
 #   tsx      — TypeScript runtime, needed because the seed is `prisma/seed.ts`
-RUN npm install --no-save --omit=dev bcryptjs prisma tsx @prisma/client @prisma/adapter-better-sqlite3 dotenv \
+RUN npm install --no-save --omit=dev bcryptjs prisma tsx @prisma/client @prisma/adapter-better-sqlite3 dotenv cross-spawn@^7.1.0 \
   && npm cache clean --force \
   && apk del .build-deps
 
