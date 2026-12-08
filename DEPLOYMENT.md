@@ -542,7 +542,8 @@ separate).
 | `.github/dependabot.yml` | Weekly npm + GitHub Actions bump PRs, grouped |
 | `Dockerfile` | Multi-stage `node:24-alpine`; standalone build; seeded SQLite baked in; non-root `nextjs` user; `ARG NEXT_PUBLIC_SITE_URL` |
 | `docker-compose.prod.yml` | Server compose: `ghcr.io/simon617/vvh`, loopback and temporary `10.0.2.7:3000` host bindings, `env_file: .env`, SQLite named volume + `/opt/vvh/uploads` bind mount, healthcheck |
-| `nginx.conf` | Host Nginx: 80→https, apex→www 301, TLS, security headers/CSP/gzip/WebSockets, `proxy_pass http://127.0.0.1:3000` |
+| `nginx.conf` | Host Nginx site config: redirects, TLS, security headers, API rate/concurrency limits, and proxy to `127.0.0.1:3000` |
+| `nginx-limit-zones.conf` | Nginx `http`-context shared zones for per-IP and global API limits |
 | `deploy.sh` | Server-side deploy: pull → optional migrate → up → healthcheck with retries → rollback to previous tag |
 | `.env.example` | Complete env template (`.env` gitignored; server copy `/opt/vvh/.env`) |
 | `.dockerignore` | Shrinks build context; excludes secrets, logs, dev tooling, deploy assets |
@@ -780,6 +781,7 @@ From **Local Windows** (repo root):
 # scp -i c:\Users\simonleung\.ssh\vvh_deploy docker-compose.prod.yml deploy.sh - deploy@202.77.49.35:/opt/vvh/
 scp docker-compose.prod.yml deploy.sh deploy@202.77.49.35:/opt/vvh/
 scp nginx.conf deploy@202.77.49.35:/opt/vvh/nginx.conf
+scp nginx-limit-zones.conf deploy@202.77.49.35:/opt/vvh/nginx-limit-zones.conf
 
 ```
 
@@ -922,15 +924,34 @@ sudo openssl req -x509 -nodes -newkey rsa:2048 -days 3650 \
   -subj "/CN=www.visionvalues.com.hk"
 
 # 2) Install the site config:
+# Shared limit zones belong in conf.d (included inside nginx's http context).
+sudo cp /opt/vvh/nginx-limit-zones.conf /etc/nginx/conf.d/vvh-limit-zones.conf
+# This is the site config, not the global /etc/nginx/nginx.conf.
 sudo cp /opt/vvh/nginx.conf /etc/nginx/sites-available/vvh.conf
 sudo ln -sfn /etc/nginx/sites-available/vvh.conf /etc/nginx/sites-enabled/vvh.conf
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo mkdir -p /var/www/certbot
+# The default Ubuntu Nginx config includes /etc/nginx/conf.d/*.conf inside http {}.
+# Confirm this before installing the zones file if the host uses a customized config.
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-The config (`nginx.conf` in this repo) gives you: HTTP→HTTPS 301, apex→www 301, TLS 1.2/1.3, stapling, HSTS/security
+The configs provide per-client-IP request limits for login (10 requests/minute,
+burst 5) and contact submission (5 requests/minute, burst 3). They also cap
+concurrent API requests at 10 per IP for login/contact, 15 per IP for other API
+routes, and 80 total across all API routes on this virtual host. Excess requests
+receive HTTP 429. These shared limits work across Nginx workers on this host,
+but are not distributed across multiple Nginx hosts. The limits are starting
+values; tune them against real traffic, especially for users sharing an IP.
+They are a first-line abuse control, not a substitute for provider-level DDoS
+protection.
+
+The site config also sets a 10-second client-header timeout, 30-second
+client-body inactivity timeout, and 60-second response-send inactivity timeout
+to limit slow clients while allowing pauses on uploads and downloads.
+
+The site config (`nginx.conf` in this repo) also provides HTTP→HTTPS 301, apex→www 301, TLS 1.2/1.3, stapling, HSTS/security
 headers/CSP, gzip, WebSocket upgrade headers, long-cache for `/_next/static/`, upload size. It also serves
 `/.well-known/acme-challenge/` from `/var/www/certbot` for the HTTP-01 challenge.
 
