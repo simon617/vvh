@@ -542,8 +542,8 @@ separate).
 | `.github/dependabot.yml` | Weekly npm + GitHub Actions bump PRs, grouped |
 | `Dockerfile` | Multi-stage `node:24-alpine`; standalone build; seeded SQLite baked in; non-root `nextjs` user; `ARG NEXT_PUBLIC_SITE_URL` |
 | `docker-compose.prod.yml` | Server compose: `ghcr.io/simon617/vvh`, loopback and temporary `10.0.2.7:3000` host bindings, `env_file: .env`, SQLite named volume + `/opt/vvh/uploads` bind mount, healthcheck |
-| `nginx.conf` | Host Nginx site config: redirects, TLS, security headers, API rate/concurrency limits, and proxy to `127.0.0.1:3000` |
-| `nginx-limit-zones.conf` | Nginx `http`-context shared zones for per-IP and global API limits |
+| `vvh.conf` | Production Nginx site config: redirects, TLS, API rate/concurrency limits, and proxy to `127.0.0.1:3000` |
+| `nginx-limit-zones.conf` | Nginx `http`-context shared zones for per-IP and host-wide API limits |
 | `deploy.sh` | Server-side deploy: pull → optional migrate → up → healthcheck with retries → rollback to previous tag |
 | `.env.example` | Complete env template (`.env` gitignored; server copy `/opt/vvh/.env`) |
 | `.dockerignore` | Shrinks build context; excludes secrets, logs, dev tooling, deploy assets |
@@ -780,7 +780,7 @@ From **Local Windows** (repo root):
 ```powershell
 # scp -i c:\Users\simonleung\.ssh\vvh_deploy docker-compose.prod.yml deploy.sh - deploy@202.77.49.35:/opt/vvh/
 scp docker-compose.prod.yml deploy.sh deploy@202.77.49.35:/opt/vvh/
-scp nginx.conf deploy@202.77.49.35:/opt/vvh/nginx.conf
+scp vvh.conf deploy@202.77.49.35:/opt/vvh/vvh.conf
 scp nginx-limit-zones.conf deploy@202.77.49.35:/opt/vvh/nginx-limit-zones.conf
 
 ```
@@ -927,7 +927,7 @@ sudo openssl req -x509 -nodes -newkey rsa:2048 -days 3650 \
 # Shared limit zones belong in conf.d (included inside nginx's http context).
 sudo cp /opt/vvh/nginx-limit-zones.conf /etc/nginx/conf.d/vvh-limit-zones.conf
 # This is the site config, not the global /etc/nginx/nginx.conf.
-sudo cp /opt/vvh/nginx.conf /etc/nginx/sites-available/vvh.conf
+sudo cp /opt/vvh/vvh.conf /etc/nginx/sites-available/vvh.conf
 sudo ln -sfn /etc/nginx/sites-available/vvh.conf /etc/nginx/sites-enabled/vvh.conf
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo mkdir -p /var/www/certbot
@@ -940,8 +940,9 @@ sudo systemctl reload nginx
 The configs provide per-client-IP request limits for login (10 requests/minute,
 burst 5) and contact submission (5 requests/minute, burst 3). They also cap
 concurrent API requests at 10 per IP for login/contact, 15 per IP for other API
-routes, and 80 total across all API routes on this virtual host. Excess requests
-receive HTTP 429. These shared limits work across Nginx workers on this host,
+routes, and 80 total across all API routes on this Nginx host. The global zone
+uses `$hostname`, so the www and catch-all app virtual hosts share one cap.
+Excess requests receive HTTP 429. These shared limits work across Nginx workers on this host,
 but are not distributed across multiple Nginx hosts. The limits are starting
 values; tune them against real traffic, especially for users sharing an IP.
 They are a first-line abuse control, not a substitute for provider-level DDoS
