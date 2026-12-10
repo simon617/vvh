@@ -9,15 +9,35 @@
 #   docker run --rm -v vvh_sqlite-data:/data -v /opt/vvh/backups:/backup \
 #     alpine sh -c "tar xzf /backup/sqlite-<stamp>.tar.gz -C /data"
 #
-# NOTE: file-level tar while the app is running is safe enough at this site's
-# low write rate (SQLite journaling checkpoints on close). If write rate grows,
-# move to Postgres and switch this to pg_dump (documented in DEPLOYMENT.md).
+# WAL databases include sidecar files, so stop the app while archiving its
+# volume. The exit trap restarts it if it was running when this script began.
 set -Eeuo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-/opt/vvh/backups}"
 SQLITE_VOLUME="${SQLITE_VOLUME:-vvh_sqlite-data}"
 UPLOADS_DIR="${UPLOADS_DIR:-/opt/vvh/uploads}"
 KEEP_DAILY="${KEEP_DAILY:-14}"
+APP_STOPPED_BY_SCRIPT=false
+
+restart_app() {
+  if [ "$APP_STOPPED_BY_SCRIPT" = true ]; then
+    APP_STOPPED_BY_SCRIPT=false
+    if ! docker start vvh-app >/dev/null; then
+      echo "ERROR: failed to restart vvh-app after backup." >&2
+      return 1
+    fi
+  fi
+}
+
+cleanup() {
+  local exit_code=$?
+  trap - EXIT
+  if ! restart_app; then
+    exit_code=1
+  fi
+  exit "$exit_code"
+}
+trap cleanup EXIT
 
 mkdir -p "$BACKUP_DIR"
 if [ ! -d "$UPLOADS_DIR" ]; then
@@ -25,6 +45,12 @@ if [ ! -d "$UPLOADS_DIR" ]; then
   exit 1
 fi
 STAMP="$(date +%Y%m%d-%H%M%S)"
+
+RUNNING_APP="$(docker ps --filter "name=^/vvh-app$" --filter "status=running" --format '{{.Names}}')"
+if [ "$RUNNING_APP" = "vvh-app" ]; then
+  docker stop --time 30 vvh-app >/dev/null
+  APP_STOPPED_BY_SCRIPT=true
+fi
 
 docker run --rm \
   -v "${SQLITE_VOLUME}:/data:ro" \

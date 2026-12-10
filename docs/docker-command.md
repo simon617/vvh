@@ -6,9 +6,10 @@
 > `docker-compose.prod.yml` runs the GHCR image, binds `127.0.0.1:3000`, uses
 > the named database volume `vvh_sqlite-data`, and bind-mounts `uploads/`.
 > On first boot only, `docker-entrypoint.sh` creates the database schema and
-> seeds baseline content if `/app/prisma/data/vvh.db` does not exist. Existing
-> database files are left untouched. The runtime image has no npm/npx/corepack;
-> startup uses the local Prisma and tsx binaries.
+> seeds baseline content if `/app/prisma/data/vvh.db` does not exist. Startup
+> enables SQLite WAL mode for both new and existing databases without reseeding
+> existing files. The runtime image has no npm/npx/corepack; startup uses the
+> local Prisma and tsx binaries.
 
 ---
 

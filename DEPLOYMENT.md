@@ -1019,7 +1019,8 @@ site is served by this box — DNS itself is never changed.
    prompt.
 4. Watch the **Deploy over SSH** step → it runs `/opt/vvh/deploy.sh ghcr.io/simon617/vvh:<sha>` which:
    pulls → recreates `vvh-app` → waits on `/api/health` (30×3s) → writes `.last_image`.
-5. First run creates the `vvh_sqlite-data` volume and populates the DB from the baked image. Uploaded files persist
+5. First run creates the `vvh_sqlite-data` volume, populates the DB from the baked image, and enables SQLite WAL.
+   Existing databases switch to WAL on their next container startup without being reseeded. Uploaded files persist
    under `/opt/vvh/uploads` on the host.
 
 If anything fails, see §17 (troubleshooting) and §13 (rollback) before re-running.
@@ -1133,6 +1134,8 @@ On each release: confirm git tag == GHCR tag == .last_image
 ### 14.4 Backups
 
 `/opt/vvh/bin/backup-prod.sh` snapshots the SQLite named volume and `/opt/vvh/uploads` nightly (installed below):
+The script briefly stops `vvh-app` while archiving the WAL-mode SQLite volume, then restarts it if it was running
+before the backup. Its exit trap also attempts that restart if the backup fails.
 
 ```bash
 # systemd timer (Ubuntu terminal, as deploy):
