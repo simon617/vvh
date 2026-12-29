@@ -1,6 +1,6 @@
 "use client";
 
-import { reportDateKey } from "@/lib/report-rows";
+import { formatReportDate, reportDateKey } from "@/lib/report-rows";
 import { useEffect, useMemo, useState } from "react";
 
 export interface ReportRow {
@@ -23,6 +23,7 @@ export interface ReportsTableLabels {
 interface ReportsTableProps {
   rows: ReportRow[];
   labels?: ReportsTableLabels;
+  locale?: "en" | "zh";
 }
 
 type SortKey = "date" | "title";
@@ -51,7 +52,7 @@ const DEFAULT_LABELS: Required<
   noRows: "No records",
 };
 
-export default function ReportsTable({ rows, labels }: ReportsTableProps) {
+export default function ReportsTable({ rows, labels, locale = "en" }: ReportsTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>("date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -204,7 +205,7 @@ export default function ReportsTable({ rows, labels }: ReportsTableProps) {
             {pagedRows.map((row) => (
               <tr key={row.id}>
                 <td className="px-4 py-3 text-sm text-gray-600 whitespace-nowrap">
-                  {row.date}
+                  {formatReportDate(row.date, locale)}
                 </td>
                 <td className="px-4 py-3 text-sm">
                   <a

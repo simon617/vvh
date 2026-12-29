@@ -37,6 +37,28 @@ describe("ESG Reports page (reports table)", () => {
     expect(screen.getByText("2025環境、社會及管治報告")).toBeInTheDocument();
   });
 
+  it("renders English report dates in Chinese on the Chinese ESG page", async () => {
+    const base = getPlaceholder("esg-reports", "zh");
+    mockGetPageData.mockResolvedValue({
+      ...base!,
+      isDbContent: true,
+      contentHtml: JSON.stringify({
+        __type: "reports",
+        rows: [
+          {
+            id: "esg-2025",
+            date: "October 2025",
+            title: "2025年度環境、社會及管治報告",
+            url: "/uploads/reports/zh/esg-2025.pdf",
+          },
+        ],
+      }),
+    });
+
+    renderWithLocale(await EsgReportsPage({ params: Promise.resolve({ locale: "zh" }) }), "zh");
+    expect(screen.getByText("2025年10月")).toBeInTheDocument();
+  });
+
   it("renders DB-driven report rows when the published content contains report data", async () => {
     const base = getPlaceholder("esg-reports", "en");
     mockGetPageData.mockResolvedValue({

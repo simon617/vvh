@@ -44,6 +44,7 @@ function EsgReportsView({
       <div className="bg-white rounded-lg shadow-md p-6">
         <ReportsTable
           rows={rows}
+          locale={locale}
           labels={{
             date: t("date"),
             document: t("document"),
