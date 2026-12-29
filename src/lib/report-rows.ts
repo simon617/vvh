@@ -67,6 +67,34 @@ const MONTHS: Record<string, string> = {
   december: "12",
 };
 
+const ZH_MONTHS: Record<string, string> = Object.fromEntries(
+  Object.entries(MONTHS).map(([name, month]) => [name, String(Number(month))])
+);
+
+/** Display a report date in the locale used by the public report page. */
+export function formatReportDate(
+  date: string,
+  locale: "en" | "zh"
+): string {
+  const value = date.trim();
+  if (locale !== "zh") return value;
+  if (/^\d{4}\s*年(?:\s*\d{1,2}\s*月)?$/.test(value)) return value;
+
+  const en = /^([A-Za-z]+)\s+(\d{4})$/.exec(value);
+  if (en) {
+    const month = ZH_MONTHS[en[1].toLowerCase()];
+    return month ? `${en[2]}年${month}月` : `${en[2]}年`;
+  }
+
+  const yearOnly = /^(\d{4})$/.exec(value);
+  if (yearOnly) return `${yearOnly[1]}年`;
+
+  const iso = /^(\d{4})[-./](\d{1,2})(?:[-./]\d{1,2})?$/.exec(value);
+  if (iso) return `${iso[1]}年${Number(iso[2])}月`;
+
+  return value;
+}
+
 /**
  * Normalize a localized report date into a "YYYY-MM" sort key so rows order
  * chronologically regardless of display language:
