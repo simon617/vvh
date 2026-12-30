@@ -29,6 +29,19 @@ describe("TipTapEditor", () => {
     expect(editable?.textContent).toContain("Body text");
   });
 
+  it("updates the editor when the external locale value changes", () => {
+    const { rerender } = render(
+      <TipTapEditor value="<p>English content</p>" onChange={() => {}} />
+    );
+
+    rerender(
+      <TipTapEditor value="<p>中文內容</p>" onChange={() => {}} />
+    );
+
+    const editable = document.querySelector(".ProseMirror");
+    expect(editable?.textContent).toContain("中文內容");
+  });
+
   it("renders links with noopener noreferrer + blank target", () => {
     render(
       <TipTapEditor

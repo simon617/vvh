@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   getReportRows,
@@ -33,6 +33,10 @@ export default function ReportsEditor({
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  useEffect(() => {
+    setRows(getReportRows(value) ?? []);
+  }, [value]);
 
   function commit(next: ReportRowItem[]) {
     setRows(next);

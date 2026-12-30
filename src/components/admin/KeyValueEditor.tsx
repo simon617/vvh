@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   parseKeyValueTable,
@@ -29,6 +29,10 @@ export default function KeyValueEditor({
   const [rows, setRows] = useState<KeyValueRow[]>(() =>
     parseKeyValueTable(value)
   );
+
+  useEffect(() => {
+    setRows(parseKeyValueTable(value));
+  }, [value]);
 
   function commit(next: KeyValueRow[]) {
     setRows(next);

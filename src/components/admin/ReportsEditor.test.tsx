@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import ReportsEditor from "./ReportsEditor";
 import { buildReportContent } from "@/lib/report-rows";
 import { renderWithLocale } from "@/test/utils";
+import enMessages from "../../../messages/en.json";
 
 const CONTENT = buildReportContent([
   { id: "a", date: "2025", title: "Annual Report 2025", url: "/uploads/reports/en/a.pdf" },
@@ -26,6 +28,26 @@ describe("ReportsEditor", () => {
       "href",
       "/uploads/reports/en/a.pdf"
     );
+  });
+
+  it("loads a different locale's report rows when the external value changes", () => {
+    const { rerender } = renderWithLocale(
+      <ReportsEditor value={CONTENT} locale="en" onChange={vi.fn()} />
+    );
+
+    const zhContent = buildReportContent([
+      { id: "zh", date: "2026", title: "年報 2026", url: "/uploads/reports/zh/zh.pdf" },
+    ]);
+    rerender(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ReportsEditor value={zhContent} locale="zh" onChange={vi.fn()} />
+      </NextIntlClientProvider>
+    );
+
+    expect((screen.getByLabelText("Date 1") as HTMLInputElement).value).toBe("2026");
+    expect(
+      (screen.getByLabelText("Document 1") as HTMLInputElement).value
+    ).toBe("年報 2026");
   });
 
   it("updates on edit and rebuilds report content", () => {

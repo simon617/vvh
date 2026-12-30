@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../../messages/en.json";
 import KeyValueEditor from "./KeyValueEditor";
 import { renderWithLocale } from "@/test/utils";
 
@@ -20,6 +22,25 @@ describe("KeyValueEditor", () => {
     expect(
       screen.getByLabelText("Value 1") as HTMLTextAreaElement
     ).toHaveValue("Cayman Islands");
+  });
+
+  it("loads a different locale's table when the external value changes", () => {
+    const { rerender } = renderWithLocale(
+      <KeyValueEditor value={CONTENT_HTML} onChange={vi.fn()} />
+    );
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <KeyValueEditor
+          value='<table><tbody><tr><th style="text-align:left">註冊地點</th><td>開曼群島</td></tr></tbody></table>'
+          onChange={vi.fn()}
+        />
+      </NextIntlClientProvider>
+    );
+
+    expect(
+      (screen.getByLabelText("Label 1") as HTMLInputElement).value
+    ).toBe("註冊地點");
   });
 
   it("rebuilds table HTML on edit via onChange", () => {
