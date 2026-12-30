@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import TemplateShell from "@/components/layout/TemplateShell";
+import AnnouncementsIframe from "@/components/layout/AnnouncementsIframe";
 import { getAnnouncementsUrl } from "@/lib/announcements";
 import { buildPageMetadata } from "@/lib/metadata";
 import type { Locale } from "@/lib/navigation";
@@ -35,6 +36,11 @@ const PAGE_INFO: Record<
 
 const toLocale = (value: string): Locale => (value === "zh" ? "zh" : "en");
 
+const LOADING_TEXT: Record<Locale, string> = {
+  en: "Loading...",
+  zh: "載入中...",
+};
+
 export async function generateMetadata({ params }: Props) {
   const locale = toLocale((await params).locale);
   const info = PAGE_INFO[locale];
@@ -58,11 +64,10 @@ export default async function AnnouncementsPage({ params }: Props) {
   return (
     <TemplateShell title={info.title} locale={locale} pathname={pathname}>
       <div className="bg-white rounded-lg shadow-md p-4">
-        <iframe
+        <AnnouncementsIframe
           src={getAnnouncementsUrl(locale)}
           title={info.title}
-          className="w-full min-h-[640px] border-0"
-          loading="lazy"
+          loadingText={LOADING_TEXT[locale]}
         />
       </div>
     </TemplateShell>
